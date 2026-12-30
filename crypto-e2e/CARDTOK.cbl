@@ -1,0 +1,77 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. CARDTOK.
+      * Card number tokenisation. Weak algorithm and ECB mode reach
+      * the rule array through a branch MOVE, a STRING and a group
+      * MOVE; AES-GCM and the word DES in data or text must not count.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       COPY ICSFPARM.
+       COPY CRYPTWS.
+       COPY KEYLBL REPLACING ==:LBL:== BY =='PAY.CARD.TOKEN.KEY'==.
+       01  RULE-STR         PIC X(16).
+       01  RULE-GRP-ECB.
+           05  RGE-ALG      PIC X(8)  VALUE 'AES     '.
+           05  RGE-MODE     PIC X(8)  VALUE 'ECB     '.
+       01  RULE-MOVED       PIC X(16).
+       01  RULE-GCM         PIC X(16) VALUE 'AES     GCM     '.
+       01  DESC-FIELD       PIC X(64) VALUE 'DES CARD MIGRATION'.
+       LINKAGE SECTION.
+       01  LK-CARD-TYPE     PIC X.
+       PROCEDURE DIVISION USING LK-CARD-TYPE.
+       MAIN-PARA.
+           CALL 'CSNBRNGL' USING ICSF-RC ICSF-RS EXIT-LEN EXIT-DATA
+                RNG-COUNT RNG-RULE RES-LEN RESERVED
+                RND-LEN IV-AREA.
+           IF ICSF-RC NOT = 0 PERFORM 9000-FAIL END-IF.
+           EVALUATE LK-CARD-TYPE
+              WHEN 'L'
+      * old card ranges are still tokenised with triple DES
+                 MOVE 'TDES    ' TO RA-ALG
+              WHEN OTHER
+                 CONTINUE
+           END-EVALUATE.
+      *EXPECT CRYPTO-001 TDES set on the legacy branch only
+           CALL 'CSNBSYE' USING ICSF-RC ICSF-RS EXIT-LEN EXIT-DATA
+                RULE-COUNT RULE-ARRAY KEY-LEN KEY-LABEL
+                PARM-LEN KEY-PARMS BLOCK-SIZE IV-LEN IV-AREA
+                CHAIN-LEN CHAIN-DATA CLEAR-LEN CLEAR-TEXT
+                CIPHER-LEN CIPHER-TEXT OPT-LEN OPT-DATA.
+           IF ICSF-RC NOT = 0 PERFORM 9000-FAIL END-IF.
+           STRING 'AES     ' 'ECB     ' DELIMITED BY SIZE
+                  INTO RULE-STR.
+      *EXPECT CRYPTO-002 ECB built by STRING
+           CALL 'CSNBSYE' USING ICSF-RC ICSF-RS EXIT-LEN EXIT-DATA
+                RULE-COUNT RULE-STR KEY-LEN KEY-LABEL
+                PARM-LEN KEY-PARMS BLOCK-SIZE IV-LEN IV-AREA
+                CHAIN-LEN CHAIN-DATA CLEAR-LEN CLEAR-TEXT
+                CIPHER-LEN CIPHER-TEXT OPT-LEN OPT-DATA.
+           IF ICSF-RC NOT = 0 PERFORM 9000-FAIL END-IF.
+           MOVE RULE-GRP-ECB TO RULE-MOVED.
+      *EXPECT CRYPTO-002 ECB from a group item's VALUE clauses
+           CALL 'CSNBSYE' USING ICSF-RC ICSF-RS EXIT-LEN EXIT-DATA
+                RULE-COUNT RULE-MOVED KEY-LEN KEY-LABEL
+                PARM-LEN KEY-PARMS BLOCK-SIZE IV-LEN IV-AREA
+                CHAIN-LEN CHAIN-DATA CLEAR-LEN CLEAR-TEXT
+                CIPHER-LEN CIPHER-TEXT OPT-LEN OPT-DATA.
+           IF ICSF-RC NOT = 0 PERFORM 9000-FAIL END-IF.
+      *EXPECT-NOT CRYPTO-001 AES-GCM
+      *EXPECT-NOT CRYPTO-002 AES-GCM
+           CALL 'CSNBSYE' USING ICSF-RC ICSF-RS EXIT-LEN EXIT-DATA
+                RULE-COUNT RULE-GCM KEY-LEN KEY-LABEL
+                PARM-LEN KEY-PARMS BLOCK-SIZE IV-LEN IV-AREA
+                CHAIN-LEN CHAIN-DATA CLEAR-LEN CLEAR-TEXT
+                CIPHER-LEN CIPHER-TEXT OPT-LEN OPT-DATA.
+           IF ICSF-RC NOT = 0 PERFORM 9000-FAIL END-IF.
+      *EXPECT-NOT CRYPTO-001 DES only in the clear-text argument
+           CALL 'CSNBSYE' USING ICSF-RC ICSF-RS EXIT-LEN EXIT-DATA
+                RULE-COUNT RULE-GCM KEY-LEN KEY-LABEL
+                PARM-LEN KEY-PARMS BLOCK-SIZE IV-LEN IV-AREA
+                CHAIN-LEN CHAIN-DATA CLEAR-LEN DESC-FIELD
+                CIPHER-LEN CIPHER-TEXT OPT-LEN OPT-DATA.
+           IF ICSF-RC NOT = 0 PERFORM 9000-FAIL END-IF.
+      *EXPECT-NOT CRYPTO-001 DES only in a message
+           DISPLAY 'DES TOKENS ARE BEING RETIRED'.
+           GOBACK.
+       9000-FAIL.
+           CALL 'ERRHNDL' USING ICSF-RC ICSF-RS.
+           GOBACK.

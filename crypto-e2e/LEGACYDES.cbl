@@ -1,0 +1,37 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. LEGACYDES.
+      * Old interface file encryption: the DES-only CSNBENC/CSNBDEC
+      * services, the first one with an all-zero IV.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       COPY ICSFPARM.
+       COPY KEYLBL REPLACING ==:LBL:== BY =='PAY.LEGACY.DES.KEY'==.
+       01  LD-IV            PIC X(8)  VALUE LOW-VALUES.
+       01  LD-IV2           PIC X(8).
+       01  LD-RULE-CNT      PIC S9(9) COMP VALUE 1.
+       01  LD-RULE          PIC X(8)  VALUE 'CBC     '.
+       01  LD-TEXT-LEN      PIC S9(9) COMP VALUE 64.
+       01  LD-PAD           PIC S9(9) COMP VALUE 0.
+       01  LD-CHAIN         PIC X(18).
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+      *EXPECT CRYPTO-001 CSNBENC is DES-only
+      *EXPECT CRYPTO-004 IV of LOW-VALUES
+           CALL 'CSNBENC' USING ICSF-RC ICSF-RS EXIT-LEN EXIT-DATA
+                KEY-LABEL LD-TEXT-LEN CLEAR-TEXT LD-IV
+                LD-RULE-CNT LD-RULE LD-PAD LD-CHAIN CIPHER-TEXT.
+           IF ICSF-RC NOT = 0 PERFORM 9000-FAIL END-IF.
+           CALL 'CSNBRNGL' USING ICSF-RC ICSF-RS EXIT-LEN EXIT-DATA
+                RNG-COUNT RNG-RULE RES-LEN RESERVED
+                RND-LEN LD-IV2.
+           IF ICSF-RC NOT = 0 PERFORM 9000-FAIL END-IF.
+      *EXPECT CRYPTO-001 CSNBDEC is DES-only
+      *EXPECT-NOT CRYPTO-004 the IV comes from CSNBRNGL
+           CALL 'CSNBDEC' USING ICSF-RC ICSF-RS EXIT-LEN EXIT-DATA
+                KEY-LABEL LD-TEXT-LEN CIPHER-TEXT LD-IV2
+                LD-RULE-CNT LD-RULE LD-CHAIN CLEAR-TEXT.
+           IF ICSF-RC NOT = 0 PERFORM 9000-FAIL END-IF.
+           GOBACK.
+       9000-FAIL.
+           CALL 'ERRHNDL' USING ICSF-RC ICSF-RS.
+           GOBACK.

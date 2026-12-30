@@ -1,0 +1,28 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. KEYCORE.
+      * Encrypts with whatever key its caller passes.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       COPY ICSFPARM.
+       COPY CRYPTWS.
+       LINKAGE SECTION.
+       01  KC-KEY           PIC X(64).
+       01  KC-DATA          PIC X(64).
+       PROCEDURE DIVISION USING KC-KEY KC-DATA.
+       MAIN-PARA.
+           MOVE KC-DATA TO CLEAR-TEXT.
+           CALL 'CSNBRNGL' USING ICSF-RC ICSF-RS EXIT-LEN EXIT-DATA
+                RNG-COUNT RNG-RULE RES-LEN RESERVED
+                RND-LEN IV-AREA.
+           IF ICSF-RC NOT = 0 PERFORM 9000-FAIL END-IF.
+      *EXPECT CRYPTO-003 literal key set two programs up (SETTLE)
+           CALL 'CSNBSYE' USING ICSF-RC ICSF-RS EXIT-LEN EXIT-DATA
+                RULE-COUNT RULE-ARRAY KEY-LEN KC-KEY
+                PARM-LEN KEY-PARMS BLOCK-SIZE IV-LEN IV-AREA
+                CHAIN-LEN CHAIN-DATA CLEAR-LEN CLEAR-TEXT
+                CIPHER-LEN CIPHER-TEXT OPT-LEN OPT-DATA.
+           IF ICSF-RC NOT = 0 PERFORM 9000-FAIL END-IF.
+           GOBACK.
+       9000-FAIL.
+           CALL 'ERRHNDL' USING ICSF-RC ICSF-RS.
+           GOBACK.

@@ -1,0 +1,49 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. RANDKEY.
+      * Makes session keys and IVs with FUNCTION RANDOM, which is not
+      * a cryptographic generator. RANDOM for audit sampling is fine.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       COPY ICSFPARM.
+       COPY CRYPTWS.
+       COPY KEYLBL REPLACING ==:LBL:== BY =='PAY.SESSION.KEY'==.
+       01  WS-RND           PIC 9V9(8).
+       01  WS-NUM           PIC 9(16).
+       01  WS-IVN           PIC 9(16).
+       01  WS-SAMPLE        PIC 9(3).
+       01  RK-KEY           PIC X(64).
+       01  RK-IV            PIC X(16).
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           CALL 'CSNBRNGL' USING ICSF-RC ICSF-RS EXIT-LEN EXIT-DATA
+                RNG-COUNT RNG-RULE RES-LEN RESERVED
+                RND-LEN IV-AREA.
+           IF ICSF-RC NOT = 0 PERFORM 9000-FAIL END-IF.
+           COMPUTE WS-RND = FUNCTION RANDOM.
+           COMPUTE WS-NUM = WS-RND * 10000000000000000.
+           MOVE WS-NUM TO RK-KEY.
+      *EXPECT CRYPTO-005 key from FUNCTION RANDOM via two fields
+           CALL 'CSNBSYE' USING ICSF-RC ICSF-RS EXIT-LEN EXIT-DATA
+                RULE-COUNT RULE-ARRAY KEY-LEN RK-KEY
+                PARM-LEN KEY-PARMS BLOCK-SIZE IV-LEN IV-AREA
+                CHAIN-LEN CHAIN-DATA CLEAR-LEN CLEAR-TEXT
+                CIPHER-LEN CIPHER-TEXT OPT-LEN OPT-DATA.
+           IF ICSF-RC NOT = 0 PERFORM 9000-FAIL END-IF.
+           COMPUTE WS-IVN = FUNCTION RANDOM * 10000000000000000.
+           MOVE WS-IVN TO RK-IV.
+      *EXPECT CRYPTO-005 IV from FUNCTION RANDOM
+           CALL 'CSNBSYE' USING ICSF-RC ICSF-RS EXIT-LEN EXIT-DATA
+                RULE-COUNT RULE-ARRAY KEY-LEN KEY-LABEL
+                PARM-LEN KEY-PARMS BLOCK-SIZE IV-LEN RK-IV
+                CHAIN-LEN CHAIN-DATA CLEAR-LEN CLEAR-TEXT
+                CIPHER-LEN CIPHER-TEXT OPT-LEN OPT-DATA.
+           IF ICSF-RC NOT = 0 PERFORM 9000-FAIL END-IF.
+      *EXPECT-NOT CRYPTO-005 RANDOM only picks records to audit
+           COMPUTE WS-SAMPLE = FUNCTION RANDOM * 100.
+           IF WS-SAMPLE < 5
+              DISPLAY 'RECORD SELECTED FOR AUDIT'
+           END-IF.
+           GOBACK.
+       9000-FAIL.
+           CALL 'ERRHNDL' USING ICSF-RC ICSF-RS.
+           GOBACK.

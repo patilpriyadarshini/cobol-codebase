@@ -1,0 +1,32 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. PAYENCR.
+      * Encrypts a payment record with AES-CBC under a CKDS key label
+      * and a fresh IV, and tests every return code. Clean.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       COPY ICSFPARM.
+       COPY CRYPTWS.
+       COPY KEYLBL REPLACING ==:LBL:== BY =='PAY.TXN.DATA.KEY01'==.
+       LINKAGE SECTION.
+       01  LK-TEXT          PIC X(64).
+       01  LK-CIPHER        PIC X(64).
+       PROCEDURE DIVISION USING LK-TEXT LK-CIPHER.
+       MAIN-PARA.
+           MOVE LK-TEXT TO CLEAR-TEXT.
+           CALL 'CSNBRNGL' USING ICSF-RC ICSF-RS EXIT-LEN EXIT-DATA
+                RNG-COUNT RNG-RULE RES-LEN RESERVED
+                RND-LEN IV-AREA.
+           IF ICSF-RC NOT = 0 PERFORM 9000-FAIL END-IF.
+      *EXPECT-NOT CRYPTO-003 the key is a CKDS label
+      *EXPECT-NOT CRYPTO-004 the IV comes from CSNBRNGL
+           CALL 'CSNBSYE' USING ICSF-RC ICSF-RS EXIT-LEN EXIT-DATA
+                RULE-COUNT RULE-ARRAY KEY-LEN KEY-LABEL
+                PARM-LEN KEY-PARMS BLOCK-SIZE IV-LEN IV-AREA
+                CHAIN-LEN CHAIN-DATA CLEAR-LEN CLEAR-TEXT
+                CIPHER-LEN CIPHER-TEXT OPT-LEN OPT-DATA.
+           IF ICSF-RC NOT = 0 PERFORM 9000-FAIL END-IF.
+           MOVE CIPHER-TEXT TO LK-CIPHER.
+           GOBACK.
+       9000-FAIL.
+           CALL 'ERRHNDL' USING ICSF-RC ICSF-RS.
+           GOBACK.
